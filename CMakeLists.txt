@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.20)
+project(CampusNews LANGUAGES C CXX)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
+find_package(PNG REQUIRED)
+find_path(TURBOJPEG_INCLUDE_DIR turbojpeg.h REQUIRED)
+find_library(TURBOJPEG_LIBRARY turbojpeg REQUIRED)
+
+find_package(ftxui 6...<7 CONFIG QUIET)
+if(NOT ftxui_FOUND)
+    include(FetchContent)
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
+    set(FTXUI_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(ftxui
+        URL https://codeload.github.com/ArthurSonzogni/FTXUI/tar.gz/refs/tags/v6.1.9
+        URL_HASH SHA256=45819c1e54914783d4a1ca5633885035d74146778a1f74e1213cdb7b76340e71)
+    FetchContent_MakeAvailable(ftxui)
+endif()
+
+add_library(news_core STATIC src/news.c src/workflow.c src/query.c src/user.c
+    src/comment.c src/settings.c src/storage.c)
+target_include_directories(news_core PUBLIC include)
+target_link_libraries(news_core PUBLIC OpenSSL::Crypto)
+
+add_executable(news_cli src/main.cpp src/ui/home.cpp src/ui/forms.cpp
+    src/ui/detail.cpp src/ui/charts.cpp src/ui/image.cpp)
+target_include_directories(news_cli PRIVATE ${TURBOJPEG_INCLUDE_DIR})
+target_link_libraries(news_cli PRIVATE news_core ftxui::component PNG::PNG ${TURBOJPEG_LIBRARY})
+if(WIN32)
+    target_link_libraries(news_cli PRIVATE shell32)
+endif()
+foreach(target news_core news_cli)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endforeach()
